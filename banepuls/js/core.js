@@ -1,5 +1,8 @@
 /* Shared helpers, local storage and UI strings (English default, Norwegian). */
-export const APP_VERSION = "1.3.0";
+export const APP_VERSION = "1.4.0";
+/* Wide screens (PC) get the dashboard layout. */
+export const WIDE = typeof matchMedia==="function" ? matchMedia("(min-width:1100px)") : {matches:false, addEventListener(){}};
+export const isWide = () => WIDE.matches;
 export const COLORS = {"1":"#009cdc","2":"#ea5b0b","3":"#a683a5","4":"#3d6fd1","5":"#3aaa35"};
 export const INK = {"1":"#06131a","2":"#1a0a02","3":"#170f17","4":"#ffffff","5":"#061405"};
 

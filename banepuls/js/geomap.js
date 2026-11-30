@@ -33,6 +33,7 @@ export async function openGeoMap(el, h){
   const div=mine.querySelector("#gmap"); div.innerHTML="";
   map=LF.map(div,{zoomControl:false, attributionControl:true, minZoom:10, maxZoom:18, zoomSnap:0.5, tap:false});
   map.attributionControl.setPrefix(false);
+  const ro=new ResizeObserver(()=>{ if(map) map.invalidateSize({pan:false}); }); ro.observe(div); map._bpRO=ro;
   LF.tileLayer(TILES,{maxZoom:18, attribution:ATTR, crossOrigin:true, className:"gtiles"}).addTo(map);
   // tracks: where lines share track they are drawn side by side (offset in screen pixels, redrawn on zoom)
   const all=[]; for(const code of ORDER) if(E.NET.lines[code]) all.push(...linePath(code));
@@ -154,6 +155,6 @@ export function focus(id){
 }
 export function isOpen(){ return ready && box && box.isConnected; }
 export function close(){
-  if(map){ map.remove(); map=null; }
+  if(map){ if(map._bpRO) map._bpRO.disconnect(); map.remove(); map=null; }
   markers.clear(); lineLayers={}; LANES=null; trainLayer=null; me=null; ready=false; box=null; follow=null; sel=null;
 }

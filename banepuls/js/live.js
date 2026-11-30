@@ -1,15 +1,19 @@
 /* The "Now" tab: station departures, line strip, network map and timetable graph.
    Ported from Linjeblikk (linjeblikk.html) with two additions: Log and Ping on each
    departure and in the train sheet, and the nearest station from the phone's position. */
-import { $, esc, pad, hm, store, t, COLORS } from "./core.js";
+import { $, esc, pad, hm, store, t, COLORS, isWide } from "./core.js";
 import { L, stateAt, delayOf, departures, indexStations } from "./entur.js";
 import { openGeoMap, update as geoUpdate, setSelected as geoSel, focus as geoFocus, close as geoClose } from "./geomap.js";
 
 export const V = { view: store("bp.view")||"stn", line: store("bp.line")||"5", sel:null,
   stn: store("bp.stn"), walk: store("bp.walk")??4, pinned: store("bp.pin")||{}, recent: store("bp.recent")||[], picking:false, seg: store("bp.seg")||"tunnel", near:null, mapMode: store("bp.mapMode")||"geo" };
 if(!["stn","line","net","sl","tt"].includes(V.view)) V.view="stn";
-let content=null, sheet=null, hooks={};
-export function initLive(c, s, h){ content=c; sheet=s; hooks=h; bind(); }
+let content=null, sheet=null, hooks={}, side=null;
+export function initLive(c, s, h, sd){ content=c; sheet=s; hooks=h; side=sd; bind(); }
+// On a wide screen the station lives in the right-hand column next to the map, line, graph or table.
+const dual = () => isWide() && !!side;
+const stnBox = () => dual() ? side : content;
+export function mainView(){ return dual() && V.view==="stn" ? "net" : V.view; }
 
 const dCls = d => d<60?"":d<180?"late":"bad";
 const dTxt = d => d<60 ? "0" : (d>0?"+":"")+Math.round(d/60);
@@ -36,16 +40,20 @@ export function build(){
   if(!L.NET || !content) return;
   indexStations();
   closeSheet(); geoClose();
-  ({line:buildLine, net:buildNet, stn:buildStn, sl:buildSL})[V.view]();
+  const v=mainView();
+  if(v!=="tt") ({line:buildLine, net:buildNet, stn:buildStn, sl:buildSL})[v]();
+  if(dual()) buildStn();
   tick();
 }
 export function tick(){
   if(!L.NET || !content) return;
-  const now=Date.now();
-  if(V.view==="line"){ drawLine(now); drawSheet(now); }
-  else if(V.view==="net"){ drawNet(now); drawSheet(now); }
-  else if(V.view==="stn") drawStn(now);
-  else drawSL(now);
+  const now=Date.now(), v=mainView();
+  if(dual()) drawStn(now);
+  if(v==="line"){ drawLine(now); drawSheet(now); }
+  else if(v==="net"){ drawNet(now); drawSheet(now); }
+  else if(v==="stn") drawStn(now);
+  else if(v==="sl") drawSL(now);
+  else return;
   if(!L.JOURNEYS.length && L.lastOk){
     if(!$("#empty",content)) content.insertAdjacentHTML("afterbegin",`<div class="msg" id="empty"><b>${t("nightPause")}</b>${t("nightPauseText")}</div>`);
   } else { const e=$("#empty",content); if(e) e.remove(); }
@@ -76,12 +84,12 @@ function drawSheet(now){
   const j=L.JOURNEYS.find(x=>x.id===V.sel), s=j&&stateAt(j,now);
   if(!s){ closeSheet(); return; }
   const st=L.NET.lines[j.line].stations, cs=j.calls.filter(c=>!c.cancel);
-  const nxt=cs.slice(s.at?s.next+1:s.next).slice(0,5);
+  const nxt=cs.slice(s.at?s.next+1:s.next).slice(0,dual()?14:5);
   const head = s.wait ? t("waitingFrom",esc(st[Math.round(s.pos)].name)) : s.at ? t("standingAt",esc(st[Math.round(s.pos)].name)) : t("between",esc(st[cs[s.next-1].ix].name),esc(st[cs[s.next].ix].name));
   const first=nxt[0], nIn=first?Math.max(0,Math.round(((first.arr||first.dep)-now)/60e3)):null;
   const last=cs[cs.length-1], lastName=st[last.ix].name, endKnown = j.dest && j.dest.indexOf(lastName)===0 && last.dep==null;
   const dl = s.delay<60 ? t("onTime") : `+${Math.round(s.delay/60)} min`;
-  const other = V.view==="net" ? `<button class="sbtn" data-show="line">${t("showOnLine")}</button>` : `<button class="sbtn" data-show="net">${t("showOnMap")}</button>`;
+  const other = mainView()==="net" ? `<button class="sbtn" data-show="line">${t("showOnLine")}</button>` : `<button class="sbtn" data-show="net">${t("showOnMap")}</button>`;
   const ix = s.at ? Math.round(s.pos) : (cs[s.next]?cs[s.next].ix:null);
   const canLog = ix!=null && !(j.dir===0 ? ix>=st.length-1 : ix<=0);
   const html=`<div class="h"><span class="badge" style="background:${COLORS[j.line]}">${j.line}</span><div><b>${t("towards")} ${esc(j.dest||st[j.dir===0?st.length-1:0].name)}</b><small>${head}</small></div><button class="x" aria-label="${t("close")}">✕</button></div>
@@ -93,7 +101,7 @@ function drawSheet(now){
     <ol>${nxt.map(c=>`<li><span>${esc(st[c.ix].name)}</span>${c.aArr&&Math.abs((c.arr||0)-c.aArr)>=60e3?`<s>${hm(c.aArr)}</s>`:"<s></s>"}<span class="mono num">${hm(c.arr||c.dep)}</span></li>`).join("")||`<li><span>${t("lastStation")}</span><s></s><span></span></li>`}</ol>
     <div class="sacts">${other}<button class="sbtn" data-detj="${esc(j.id)}" data-detd="${esc(j.date)}">${t("details")}</button><button class="sbtn sh" data-sharej="${esc(j.id)}" aria-label="${t("shareTrain")}">↗</button>${canLog?`<button class="logbtn" data-logj="${esc(j.id)}" data-logs="${esc(st[ix].name)}" style="--c:${COLORS[j.line]}">${t("logFrom",esc(st[ix].name))}</button>`:""}</div>`;
   if(sheet._html!==html){ sheet.innerHTML=html; sheet._html=html; }
-  sheet.classList.toggle("compact", V.view==="net" && V.mapMode==="geo");
+  sheet.classList.toggle("compact", !dual() && V.view==="net" && V.mapMode==="geo");
   sheet.hidden=false;
 }
 
@@ -183,7 +191,7 @@ function buildGeoMap(){
   geoSelShown=null;
   openGeoMap($("#map",content), {
     onTrain: id=>{ if(id) V.sel=id; else closeSheet(); tick(); },
-    onStation: name=>{ setStation(name); V.view="stn"; store("bp.view","stn"); hooks.onView(); }
+    onStation: name=>{ setStation(name); if(dual()){ buildStn(); tick(); return; } V.view="stn"; store("bp.view","stn"); hooks.onView(); }
   });
 }
 function buildNet(){
@@ -275,12 +283,13 @@ export function focusTrain(id){ if(V.mapMode==="geo"){ geoFocus(id); return; } c
 
 /* ---------- station ---------- */
 let stnHTML=null;
-function buildStn(){
-  if(!V.stn || !L.IDSOF[V.stn] || V.picking) return buildPicker();
-  content.innerHTML=`<div class="stn" id="stn"></div>`; stnHTML=null;
+export function buildStn(){
+  const host=stnBox(); if(!host) return;
+  if(!V.stn || !L.IDSOF[V.stn] || V.picking) return buildPicker(host);
+  host.innerHTML=`<div class="stn" id="stn"></div>`; stnHTML=null;
 }
 function drawStn(now){
-  const box=$("#stn",content); if(!box) return;
+  const box=$("#stn",stnBox()); if(!box) return;
   const name=V.stn, all=departures(name,now), groups=new Map();
   for(const d of all){ if(!groups.has(d.next)) groups.set(d.next,[]); groups.get(d.next).push(d); }
   const keys=[...groups.keys()].sort((a,b)=>a.localeCompare(b,"no"));
@@ -378,7 +387,7 @@ function bind(){
     hooks.onView(); V.sel=id; tick();
     if(V.view==="line"){ const tr=content.querySelector(".train.sel"); if(tr) content.scrollTop=Math.max(0,parseFloat(tr.style.top)-140); } else focusTrain(id);
   });
-  content.addEventListener("click",async e=>{
+  const onClick = root => async e=>{
     if(hooks.active&&!hooks.active()) return;
     const tg=e.target;
     const lp=tg.closest("[data-l]"); if(lp){ V.line=lp.dataset.l; store("bp.line",V.line); closeSheet(); build(); content.scrollTop=0; return; }
@@ -387,12 +396,15 @@ function bind(){
     const lg=tg.closest("[data-logj]"); if(lg){ const j=L.JOURNEYS.find(x=>x.id===lg.dataset.logj); if(j) hooks.onLog(j, lg.dataset.logs); return; }
     const pg=tg.closest("[data-pingj]"); if(pg){ const j=L.JOURNEYS.find(x=>x.id===pg.dataset.pingj); if(j) hooks.onPing(j, pg.dataset.logs); return; }
     const dj=tg.closest("[data-detj]"); if(dj){ hooks.onDetails(dj.dataset.detj, dj.dataset.detd); return; }
-    if(V.view!=="stn") return;
-    if(tg.closest("#chg")){ V.picking=true; build(); return; }
+    if(root!==stnBox() || mainView()!=="stn" && root===content) return;
+    const again=()=>{ if(root===side){ buildStn(); tick(); } else build(); };
+    if(tg.closest("#chg")){ V.picking=true; again(); return; }
     if(tg.closest("#wm")){ V.walk=Math.max(0,V.walk-1); store("bp.walk",V.walk); tick(); return; }
     if(tg.closest("#wp")){ V.walk=Math.min(30,V.walk+1); store("bp.walk",V.walk); tick(); return; }
-    if(tg.closest("#loc")){ const b=tg.closest("#loc"); b.textContent=t("locating"); try{ V.near=await locate(); if(V.near[0]){ setStation(V.near[0].name); build(); } }catch(err){ b.textContent=t("locFail"); } return; }
+    if(tg.closest("#loc")){ const b=tg.closest("#loc"); b.textContent=t("locating"); try{ V.near=await locate(); if(V.near[0]){ setStation(V.near[0].name); again(); } }catch(err){ b.textContent=t("locFail"); } return; }
     const pb=tg.closest("[data-pin]"); if(pb){ const k=pb.dataset.pin; if(V.pinned[V.stn]===k) delete V.pinned[V.stn]; else V.pinned[V.stn]=k; store("bp.pin",V.pinned); tick(); return; }
-    const ps=tg.closest("[data-stn]"); if(ps){ setStation(ps.dataset.stn); build(); content.scrollTop=0; }
-  });
+    const ps=tg.closest("[data-stn]"); if(ps){ setStation(ps.dataset.stn); again(); root.scrollTop=0; }
+  };
+  content.addEventListener("click",onClick(content));
+  if(side) side.addEventListener("click",onClick(side));
 }

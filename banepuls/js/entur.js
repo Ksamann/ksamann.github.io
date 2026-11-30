@@ -237,12 +237,18 @@ export async function fetchJourney(id, date){
 /* Planned timetable for one line and date: every service journey with its passing times,
    placed on the line's station list (both directions, short turns included). */
 const TT = new Map();
+// Planned times from Entur are local Oslo wall-clock times; turn them into epoch ms whatever the device's time zone.
+const OSLO = new Intl.DateTimeFormat("en-US",{timeZone:"Europe/Oslo",timeZoneName:"shortOffset"});
+export function osloTime(y,m,d,h,mi,s){
+  const g=Date.UTC(y,m-1,d,h,mi,s||0), off=k=>{ const z=OSLO.formatToParts(new Date(k)).find(p=>p.type==="timeZoneName").value.match(/GMT([+-])(\d+)(?::(\d+))?/); return z ? (z[1]==="-"?-1:1)*(+z[2]*60+(+z[3]||0)) : 0; };
+  let t=g-off(g)*60e3; return g-off(t)*60e3;
+}
 export async function lineTimetable(code, date){
   const key=code+"|"+date; if(TT.has(key)) return TT.get(key);
   const d = await gql(`{ serviceJourneys(lines:["RUT:Line:${code}"], activeDates:[${JSON.stringify(date)}]) { id privateCode
     passingTimes { quay{ stopPlace{ id name } } arrival{time dayOffset} departure{time dayOffset} } } }`);
-  const st=L.NET.lines[code].stations, [y,m,dd]=date.split("-").map(Number), base=new Date(y,m-1,dd).getTime();
-  const at = x => { if(!x || !x.time) return null; const [h,mi,s]=x.time.split(":").map(Number); return new Date(y,m-1,dd+(x.dayOffset||0),h,mi,s||0).getTime(); };
+  const st=L.NET.lines[code].stations, [y,m,dd]=date.split("-").map(Number);
+  const at = x => { if(!x || !x.time) return null; const [h,mi,s]=x.time.split(":").map(Number); return osloTime(y,m,dd+(x.dayOffset||0),h,mi,s||0); };
   const out=[];
   for(const j of d.serviceJourneys){
     const calls=j.passingTimes.map((p,i)=>({p:i, stop:p.quay.stopPlace.id, arr:at(p.arrival), dep:at(p.departure)}));

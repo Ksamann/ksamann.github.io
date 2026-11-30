@@ -1,12 +1,12 @@
 /* Line timetable: stations down, departures across, like a printed timetable.
    Planned times come from serviceJourneys(lines, activeDates). For today, departures that are
    in the realtime window (about 8 min back and 25 min ahead) also show deviations. */
-import { $, esc, hm, store, t, pad, COLORS, INK } from "./core.js";
+import { $, esc, hm, store, t, pad, COLORS, INK, isWide } from "./core.js";
 import { L, TERMINI, lineTimetable } from "./entur.js";
 
 const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 export const TV = { line: store("bp.ttLine")||"5", dir: store("bp.ttDir")||0, date:null, from:null };
-const SPAN = 4*3600e3, STEP = 3*3600e3;
+const STEP = 3*3600e3, span = () => (isWide()?8:4)*3600e3;   // PC shows twice as many hours
 let box=null, hooks={}, data=null, loading=false, err=null, req=0;
 
 function today(){ return isoDay(new Date()); }
@@ -30,7 +30,7 @@ function render(scroll){
   const st = TV.dir===0 ? Ln.stations : Ln.stations.slice().reverse(), n=st.length;
   const ends=[Ln.stations[Ln.stations.length-1].name, Ln.stations[0].name];
   const tomorrow=isoDay(new Date(Date.now()+864e5)), isToday=TV.date===today(), now=Date.now();
-  const from=TV.from, to=from+SPAN;
+  const from=TV.from, to=from+span();
   let head=`<div class="ttbar">
     <div class="linepick" role="group" aria-label="${t("line")}">${Object.keys(COLORS).filter(k=>L.NET.lines[k]).map(k=>`<button style="--lc:${COLORS[k]}" data-ttl="${k}" aria-pressed="${k===TV.line}">${k}</button>`).join("")}</div>
     <div class="ttrow"><div class="seg2" role="group">${[0,1].map(d=>`<button data-ttd="${d}" aria-pressed="${TV.dir===d}">→ ${esc(ends[d])}</button>`).join("")}</div></div>
