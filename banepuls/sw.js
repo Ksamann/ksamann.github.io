@@ -1,7 +1,7 @@
 /* Service worker for Banepuls. Serves the app from the cache first so it opens with no
    signal, and refreshes the cache in the background. Realtime data (api.entur.io) and the
    clock-sync requests (HEAD with ?cs=) always go to the network. Bump VERSION when the file list changes. */
-const VERSION = "banepuls-v4";
+const VERSION = "banepuls-v5";
 const FILES = [
   "./", "index.html", "guide.html", "analyse.html", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-192.png", "icon-512.png",
   "js/app.js", "js/core.js", "js/entur.js", "js/live.js", "js/clock.js", "js/model.js", "js/export.js", "js/motion.js", "js/analyse.js", "js/timetable.js", "js/geomap.js", "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css",

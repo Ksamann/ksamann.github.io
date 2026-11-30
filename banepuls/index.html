@@ -48,7 +48,7 @@ a{color:inherit}
 .live.stale{color:var(--late)} .live.off{color:var(--bad)}
 .live.off::before,.live.stale::before{animation:none}
 @keyframes blink{50%{opacity:.25}}
-.subnav{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin:0 max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px));background:var(--surface);padding:4px;border-radius:12px}
+.subnav{display:grid;grid-template-columns:repeat(var(--n,5),1fr);gap:4px;margin:0 max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px));background:var(--surface);padding:4px;border-radius:12px}
 .subnav button{min-height:36px;border-radius:9px;font-weight:600;font-size:13.5px;padding:0 2px;color:var(--muted)}
 .subnav button[aria-pressed="true"]{background:var(--surface-2);color:var(--fg)}
 .content{flex:1;min-height:0;overflow:auto;position:relative;-webkit-overflow-scrolling:touch}
@@ -118,6 +118,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 .train.wait{opacity:.6}
 .sheet{position:fixed;left:50%;transform:translateX(-50%);width:min(504px,calc(100% - 16px));bottom:calc(76px + env(safe-area-inset-bottom,0px));background:var(--surface);border:1px solid var(--rule);border-radius:22px;padding:14px 16px 16px;box-shadow:0 -10px 40px rgba(0,0,0,.6);z-index:5;display:flex;flex-direction:column;gap:10px}
 .sheet .h{display:flex;align-items:center;gap:10px}
+.ptitle{display:none}
 .sheet.compact ol{display:none}
 .sheet .h div{flex:1;min-width:0}
 .sheet .h b{display:block;font-family:var(--f-display);font-weight:700;font-size:21px;line-height:1.1}
@@ -381,6 +382,43 @@ table{border-collapse:collapse;width:100%}
   .tabs button svg{width:18px;height:18px}
   .sheet{bottom:calc(44px + env(safe-area-inset-bottom,0px));max-height:calc(100% - 60px);overflow:auto}
 }
+
+/* ---------- PC: dashboard layout (1.4). Below 1100 px nothing here applies. ---------- */
+@media (hover:hover) and (pointer:fine){
+  .btn:hover,.mini:hover,.sbtn:hover,.logbtn:hover,.chg:hover{filter:brightness(1.18)}
+  .subnav button:hover,.tabs button:hover{color:var(--fg)}
+  .dep.tap:hover,.plist button:hover,.card:hover{background:var(--surface)}
+  .dep.tap{border-radius:12px;transition:background .12s}
+}
+@media (min-width:1100px){
+  .app{max-width:none;display:grid;grid-template-columns:232px minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);
+    grid-template-areas:"bar sub" "tabs sub" "tabs main";padding-top:0}
+  body[data-tab="now"] .app{grid-template-columns:232px minmax(0,1fr) 420px;grid-template-areas:"bar sub side" "tabs main side" "tabs main side";grid-template-rows:auto auto minmax(0,1fr)}
+  .appbar{grid-area:bar;flex-wrap:wrap;padding:22px 20px 10px;background:#0f1318;border-right:1px solid var(--rule)}
+  .appbar h1{font-size:28px}
+  .tabs{grid-area:tabs;display:flex;flex-direction:column;gap:4px;border-top:0;border-right:1px solid var(--rule);background:#0f1318;padding:8px 12px 20px}
+  .tabs button{flex-direction:row;justify-content:flex-start;gap:12px;font-size:16px;padding:11px 12px;border-radius:12px;color:var(--muted)}
+  .tabs button svg{width:22px;height:22px}
+  .tabs button[aria-selected="true"]{background:var(--surface-2);color:var(--fg)}
+  .subnav{grid-area:sub;margin:14px 20px 10px;max-width:560px;align-self:start}
+  .content{grid-area:main}
+  body:not([data-tab="now"]) .content{grid-row:1 / 4;padding:28px max(28px,calc((100% - 860px)/2)) 40px}
+  body:not([data-tab="now"]) .subnav{display:none}
+  .side{grid-area:side;overflow:auto;border-left:1px solid var(--rule);background:#0f1318;padding-top:10px}
+  .side .stn{padding:8px 18px 40px}
+  .side .picker{padding:12px 18px 40px}
+  /* train sheet docks over the right-hand column */
+  .sheet{top:12px;bottom:12px;right:12px;left:auto;transform:none;width:396px;max-height:none;overflow:auto;border-radius:18px;box-shadow:-12px 0 40px rgba(0,0,0,.5)}
+  /* views in the middle */
+  .content>.linebar,.content>.strip{max-width:560px;margin-left:auto;margin-right:auto}
+  .ptitle{display:block;font-family:var(--f-display);font-weight:700;font-size:34px;margin:0 16px 18px}
+  .content>.linebar{padding:0 12px}
+  .sl{max-width:760px;margin:0 auto}
+  .sl svg{max-height:calc(100vh - 170px);width:auto;margin:0 auto}
+  .mapmode{max-width:420px}
+  .kpis{max-width:720px}
+  .facts{grid-template-columns:repeat(4,1fr)}
+}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -389,6 +427,7 @@ table{border-collapse:collapse;width:100%}
   <header class="appbar"><h1 id="title">Banepuls</h1><span class="live" id="live">…</span></header>
   <div class="subnav" id="sub" role="group" hidden></div>
   <main class="content" id="content"></main>
+  <aside class="side" id="side" aria-label="Station" hidden></aside>
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="now" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg><span>Now</span></button>
     <button role="tab" data-tab="log" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg><span>Log</span></button>

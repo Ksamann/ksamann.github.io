@@ -1,10 +1,10 @@
 /* Banepuls: app shell, Log / Trips / More tabs, and the glue between live data, logging and export. */
-import { $, esc, hm, hms, fmt, sgn, store, toast, buzz, t, lang, setLang, dateStr, uid, isoLocal, askPersist, storageOk, APP_VERSION, COLORS, INK } from "./core.js";
+import { $, esc, hm, hms, fmt, sgn, store, toast, buzz, t, lang, setLang, dateStr, uid, isoLocal, askPersist, storageOk, APP_VERSION, COLORS, INK, isWide, WIDE } from "./core.js";
 import { L, POLL_MS, loadNetwork, loadCalls, departures, fetchJourney, situations, stateAt } from "./entur.js";
 import { openTimetable, refresh as refreshTT } from "./timetable.js";
 import { rtValue } from "./model.js";
 import { createDetector, requestMotion, listen, sensorPrecision } from "./motion.js";
-import { V, initLive, build as buildLive, tick as tickLive, setStation, buildPicker, locate, focusTrain } from "./live.js";
+import { V, initLive, build as buildLive, tick as tickLive, setStation, buildPicker, locate, focusTrain, mainView, buildStn } from "./live.js";
 import { syncClock, fresh, clockState } from "./clock.js";
 import { tripState, stops, segments, totals, quality, compare, summary, platformRows, platformStats, trends, median, off } from "./model.js";
 import { toJSON, makeFiles, download, shareFiles, sendForAnalysis, readImport, baseName } from "./export.js";
@@ -20,7 +20,7 @@ const A = {
 if(!["now","log","trips","more"].includes(A.tab)) A.tab="now";
 if(A.active){ A.tab="log"; A.step="run"; } else if(A.plat){ A.tab="log"; A.step="platform"; }
 try{ const q=new URLSearchParams(location.search); if(q.get("train")){ A.tv={id:q.get("train"), d:q.get("d")||isoLocal(Date.now()).slice(0,10), to:q.get("to")||"", jr:null, err:null, back:null}; A.tab="train"; } }catch(e){}
-const content=$("#content"), sheet=$("#sheet");
+const content=$("#content"), sheet=$("#sheet"), side=$("#side");
 const saveItems = () => store("bp.items", A.items);
 const saveActive = () => store("bp.active", A.active);
 const savePlat = () => store("bp.plat", A.plat);
@@ -38,19 +38,25 @@ function setLiveBadge(){
 function renderTabs(){
   document.querySelectorAll("[data-tab]").forEach(b=>{ b.setAttribute("aria-selected",b.dataset.tab===A.tab); b.querySelector("span").textContent=t({now:"tabNow",log:"tabLog",trips:"tabTrips",more:"tabMore"}[b.dataset.tab]); });
   const sub=$("#sub"); sub.hidden = A.tab!=="now";
-  sub.innerHTML = [["stn","vStation"],["line","vLine"],["net","vMap"],["sl","vGraph"],["tt","vTable"]].map(([k,s])=>`<button data-view="${k}" aria-pressed="${V.view===k}">${t(s)}</button>`).join("");
-  $("#title").textContent = (A.tab==="now"||A.tab==="train") ? "Banepuls" : t({log:"tabLog",trips:"tripsTitle",more:"moreTitle"}[A.tab]);
+  const views=[["stn","vStation"],["line","vLine"],["net","vMap"],["sl","vGraph"],["tt","vTable"]].filter(([k])=>!(isWide()&&k==="stn")), cur=mainView();
+  sub.innerHTML = views.map(([k,s])=>`<button data-view="${k}" aria-pressed="${cur===k}">${t(s)}</button>`).join("");
+  sub.style.setProperty("--n", views.length);
+  $("#title").textContent = (A.tab==="now"||A.tab==="train"||isWide()) ? "Banepuls" : t({log:"tabLog",trips:"tripsTitle",more:"moreTitle"}[A.tab]);
 }
 function draw(){
   clearInterval(draw.tick); sheet.hidden=true;
   document.documentElement.lang = lang==="no"?"no":"en";
+  document.body.dataset.tab = A.tab;
+  side.hidden = !(isWide() && A.tab==="now");
   renderTabs();
-  content.classList.toggle("full", A.tab==="now" && V.view==="net");
+  content.classList.toggle("full", A.tab==="now" && mainView()==="net");
   wantWake(A.tab==="log" && (A.step==="run"||A.step==="platform"));
   if(A.tab==="train") return drawDeparture();
-  if(A.tab==="now"){ if(!L.NET) return netWait(); if(V.view==="tt") return openTimetable(content, {openDep:(id,d)=>openDep(id,d,"")}); buildLive(); return; }
+  if(A.tab==="now"){ if(!L.NET) return netWait(); if(V.view==="tt"){ openTimetable(content, {openDep:(id,d)=>openDep(id,d,"")}); if(isWide()){ buildStn(); tickLive(); } return; } buildLive(); return; }
   document.documentElement.style.setProperty("--c", COLORS[(A.active&&A.active.line)||V.line]||COLORS["5"]);
   ({log:drawLog, trips:drawTrips, more:drawMore})[A.tab]();
+  // PC: the left menu always says "Banepuls", so the page gets its own heading
+  if(!$(".ptitle",content)) content.insertAdjacentHTML("afterbegin",`<h2 class="ptitle">${t({log:"tabLog",trips:"tripsTitle",more:"moreTitle"}[A.tab])}</h2>`);
 }
 function netWait(){
   content.innerHTML = L.lastErr ? `<div class="msg"><b>${t("netFail")}</b><button class="btn" id="retry">${t("retry")}</button></div>` : `<div class="msg">${t("connecting")} …</div>`;
@@ -74,7 +80,9 @@ initLive(content, sheet, {
   onShare: j=>shareTrain(j.id, j.date, "", j.line, j.dest),
   onDetails: (id, date)=>openDep(id, date, ""),
   banner: name=>sitBanner([...(L.LINESAT[name]||[])])
-});
+}, side);
+// Re-layout when the window crosses the PC width.
+WIDE.addEventListener("change", ()=>draw());
 
 /* ---------- service messages ---------- */
 function sitBanner(lines){
@@ -646,12 +654,12 @@ async function poll(){
   clearTimeout(pollTimer);
   if(document.visibilityState!=="visible" || !L.NET) return;
   try{ await loadCalls(); }catch(e){ L.lastErr=e; }
-  if(A.tab==="now"){ if(V.view==="tt") refreshTT(); else tickLive(); }
+  if(A.tab==="now"){ if(V.view==="tt") refreshTT(); tickLive(); }
   setLiveBadge();
   pollTimer=setTimeout(poll, POLL_MS);
 }
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible"){ poll(); pollJourney(); if(A.tab==="log"&&(A.step==="run"||A.step==="platform")) wantWake(true); } });
-(function frame(){ if(A.tab==="now" && V.view!=="tt") tickLive(); setLiveBadge(); setTimeout(()=>requestAnimationFrame(frame),250); })();
+(function frame(){ if(A.tab==="now") tickLive(); setLiveBadge(); setTimeout(()=>requestAnimationFrame(frame),250); })();
 
 async function boot(){
   draw();
